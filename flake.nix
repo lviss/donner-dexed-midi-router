@@ -47,6 +47,7 @@
           program = toString (pkgs.writeShellScript "donner-cc-router" ''
             export PYTHONPATH="${self}:$PYTHONPATH"
             export LD_LIBRARY_PATH="${libraryPath}:$LD_LIBRARY_PATH"
+            export PATH="${pkgs.alsa-utils}/bin:$PATH"
             exec ${pythonEnv}/bin/python -m donner_dexed_router "$@"
           '');
         };

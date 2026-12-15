@@ -25,7 +25,9 @@ background daemon that would otherwise sit around consuming resources.
 
 ## Requirements
 
-- NixOS (or any Nix with flakes enabled).
+- NixOS (or any Nix with flakes enabled). `nix develop`/`nix run` also put
+  `aconnect` (from `alsa-utils`) on `PATH`, which this tool shells out to in
+  order to find Dexed's port (see below).
 - The Donner DMK25 Pro connected and visible to ALSA.
 - Dexed running, with its ALSA MIDI input port visible.
 - A folder of Dexed cartridge `.syx` files. The tool scans this folder at
@@ -83,12 +85,18 @@ as expected, and you can adjust `INPUT_PORT_PREFERRED_SUBSTRING` in
 
 Port discovery uses the [`alsa-midi`](https://github.com/Jajcus/python-alsa-midi)
 library rather than `mido`/`python-rtmidi`. Dexed's MIDI-in port is an ALSA
-sequencer port created by JUCE with the `NO_EXPORT` capability set, which
-RtMidi's ALSA backend (and therefore `mido.get_output_names()`) silently
-skips during enumeration, even though the port is fully connectable and
-`aconnect` sees and uses it without issue. `alsa-midi`'s port listing
-includes `NO_EXPORT` ports by default, so it can find and connect to Dexed
-where RtMidi cannot.
+sequencer port created by JUCE with the `NO_EXPORT` capability set, and that
+turns out to be respected by every Python MIDI library's normal
+port-*enumeration* call, not just one library's quirk: both
+`mido.get_output_names()` (via `python-rtmidi`) and `alsa_midi.SequencerClient.list_ports()`
+silently skip it, even though the port is fully connectable and `aconnect`
+sees and uses it without issue. So this tool never looks Dexed up through
+any library's port-listing call at all - it shells out to `aconnect -l`,
+parses its plain-text output for the client named "Dexed" and its numeric
+client:port, and connects to that exact address directly via `alsa-midi`'s
+lower-level `Port.connect_to()` (which wraps `snd_seq_connect_to` and
+doesn't consult any name-based/enumerated lookup). The Donner (input) side
+has no such problem and is still found through ordinary enumeration.
 
 To use a different cartridge folder:
 
