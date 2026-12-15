@@ -1,15 +1,12 @@
-import mido
-
-from donner_dexed_router.mapping import Drop, ForwardUnchanged, SelectCartridge, SelectVoice, route_message
+from donner_dexed_router.mapping import ControlChange, Drop, ForwardUnchanged, SelectCartridge, SelectVoice, route_message
 
 
 def cc(control, value, channel=0):
-    return mido.Message("control_change", control=control, value=value, channel=channel)
+    return ControlChange(control=control, value=value, channel=channel)
 
 
 def test_non_cc_messages_are_forwarded_unchanged():
-    msg = mido.Message("note_on", note=60, velocity=100, channel=3)
-    assert route_message(msg, cartridge_count=32) == ForwardUnchanged()
+    assert route_message(None, cartridge_count=32) == ForwardUnchanged()
 
 
 def test_other_cc_numbers_are_forwarded_unchanged():

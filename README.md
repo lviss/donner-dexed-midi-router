@@ -68,7 +68,7 @@ $ nix run .
 ```
 
 Both locate the Donner and Dexed ALSA sequencer ports by matching
-client/port *name* substrings ("DONNER" and "Dexed") rather than hardcoded
+client-name substrings ("DONNER" and "Dexed") rather than hardcoded
 client/port numbers, since those numbers shift between sessions. The tool
 creates its own ALSA sequencer client (named `donner-cc-router`) and
 connects it to both.
@@ -78,8 +78,17 @@ The Donner exposes two sub-ports, `DONNER DMK25Pro MIDI 1` and
 showed the `MIDI 1` sub-port already wired directly to Dexed, so that is
 the one this tool reads from when both are present; if that assumption is
 wrong for your setup, the tool will still run but notes/CCs may not route
-as expected, and you can adjust `INPUT_PREFERRED_SUBSTRING` in
+as expected, and you can adjust `INPUT_PORT_PREFERRED_SUBSTRING` in
 `donner_dexed_router/ports.py` to match your hardware instead.
+
+Port discovery uses the [`alsa-midi`](https://github.com/Jajcus/python-alsa-midi)
+library rather than `mido`/`python-rtmidi`. Dexed's MIDI-in port is an ALSA
+sequencer port created by JUCE with the `NO_EXPORT` capability set, which
+RtMidi's ALSA backend (and therefore `mido.get_output_names()`) silently
+skips during enumeration, even though the port is fully connectable and
+`aconnect` sees and uses it without issue. `alsa-midi`'s port listing
+includes `NO_EXPORT` ports by default, so it can find and connect to Dexed
+where RtMidi cannot.
 
 To use a different cartridge folder:
 
@@ -92,8 +101,8 @@ voice selection, e.g.:
 
 ```
 Found 32 cartridge(s) in /home/you/.local/share/DigitalSuburban/Dexed/Cartridges
-Input:  DONNER DMK25Pro MIDI 1
-Output: Dexed
+Input:  DONNER DMK25Pro / DONNER DMK25Pro MIDI 1
+Output: Dexed / DONNER DMK25Pro MIDI 1
 Routing CC30/CC31 to cartridge/voice selection. Press Ctrl+C to stop.
 Cartridge 3: /home/you/.local/share/DigitalSuburban/Dexed/Cartridges/SynprezFM/SynprezFM_01.syx
 Voice 12 (channel 1)

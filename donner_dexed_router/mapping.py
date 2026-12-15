@@ -1,18 +1,26 @@
 """Pure CC-to-output-action mapping, decoupled from any MIDI I/O.
 
-This module has no ALSA/rtmidi dependency beyond the lightweight
-``mido.Message`` data objects, so it can be unit tested without any MIDI
-hardware or a running Dexed instance.
+This module has no ALSA or MIDI-library dependency at all, so it can be
+unit tested without any MIDI hardware or a running Dexed instance.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Union
+from typing import Optional, Union
 
 CC_CARTRIDGE = 30
 CC_VOICE = 31
 MAPPED_VALUE_MAX = 31
+
+
+@dataclass(frozen=True)
+class ControlChange:
+    """The fields of an incoming Control Change message that routing needs."""
+
+    control: int
+    value: int
+    channel: int
 
 
 @dataclass(frozen=True)
@@ -43,23 +51,25 @@ class Drop:
 RouteAction = Union[ForwardUnchanged, SelectCartridge, SelectVoice, Drop]
 
 
-def route_message(message, cartridge_count: int) -> RouteAction:
+def route_message(cc: Optional[ControlChange], cartridge_count: int) -> RouteAction:
     """Decide what, if anything, to send to Dexed for an incoming message.
 
+    ``cc`` holds the incoming message's Control Change fields, or is
+    ``None`` for any other message type (which is forwarded unchanged).
     ``cartridge_count`` is the number of cartridges actually found on disk;
     a CC30 index beyond it is dropped rather than acted on.
     """
-    if message.type != "control_change":
+    if cc is None:
         return ForwardUnchanged()
 
-    if message.control == CC_CARTRIDGE:
-        if message.value > MAPPED_VALUE_MAX or message.value >= cartridge_count:
+    if cc.control == CC_CARTRIDGE:
+        if cc.value > MAPPED_VALUE_MAX or cc.value >= cartridge_count:
             return Drop()
-        return SelectCartridge(index=message.value)
+        return SelectCartridge(index=cc.value)
 
-    if message.control == CC_VOICE:
-        if message.value > MAPPED_VALUE_MAX:
+    if cc.control == CC_VOICE:
+        if cc.value > MAPPED_VALUE_MAX:
             return Drop()
-        return SelectVoice(program=message.value, channel=message.channel)
+        return SelectVoice(program=cc.value, channel=cc.channel)
 
     return ForwardUnchanged()
