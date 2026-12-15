@@ -25,11 +25,11 @@ background daemon that would otherwise sit around consuming resources.
 
 ## Requirements
 
-- NixOS (or any Nix with flakes enabled). `nix develop`/`nix run` also put
-  `aconnect` (from `alsa-utils`) on `PATH`, which this tool shells out to in
-  order to find Dexed's port (see below).
+- NixOS (or any Nix with flakes enabled). `nix develop` also puts `aconnect`
+  (from `alsa-utils`) on `PATH` for the manual steps below; this tool itself
+  no longer shells out to it.
 - The Donner DMK25 Pro connected and visible to ALSA.
-- Dexed running, with its ALSA MIDI input port visible.
+- Dexed running.
 - A folder of Dexed cartridge `.syx` files. The tool scans this folder at
   startup (not hardcoded to any particular count) and indexes whatever it
   finds, sorted by full path, so cartridges may be nested in
@@ -69,11 +69,11 @@ or, without entering a dev shell:
 $ nix run .
 ```
 
-Both locate the Donner and Dexed ALSA sequencer ports by matching
-client-name substrings ("DONNER" and "Dexed") rather than hardcoded
-client/port numbers, since those numbers shift between sessions. The tool
-creates its own ALSA sequencer client (named `donner-cc-router`) and
-connects it to both.
+Both locate the Donner's ALSA sequencer port by matching a client-name
+substring ("DONNER") rather than a hardcoded client/port number, since
+that number shifts between sessions. The tool creates its own ALSA
+sequencer client (named `donner-cc-router`, with a port named `router`)
+and connects its input from the Donner.
 
 The Donner exposes two sub-ports, `DONNER DMK25Pro MIDI 1` and
 `DONNER DMK25Pro MIDIIN`. A captured `aconnect -l` from the target machine
@@ -83,20 +83,29 @@ wrong for your setup, the tool will still run but notes/CCs may not route
 as expected, and you can adjust `INPUT_PORT_PREFERRED_SUBSTRING` in
 `donner_dexed_router/ports.py` to match your hardware instead.
 
-Port discovery uses the [`alsa-midi`](https://github.com/Jajcus/python-alsa-midi)
-library rather than `mido`/`python-rtmidi`. Dexed's MIDI-in port is an ALSA
-sequencer port created by JUCE with the `NO_EXPORT` capability set, and that
-turns out to be respected by every Python MIDI library's normal
-port-*enumeration* call, not just one library's quirk: both
-`mido.get_output_names()` (via `python-rtmidi`) and `alsa_midi.SequencerClient.list_ports()`
-silently skip it, even though the port is fully connectable and `aconnect`
-sees and uses it without issue. So this tool never looks Dexed up through
-any library's port-listing call at all - it shells out to `aconnect -l`,
-parses its plain-text output for the client named "Dexed" and its numeric
-client:port, and connects to that exact address directly via `alsa-midi`'s
-lower-level `Port.connect_to()` (which wraps `snd_seq_connect_to` and
-doesn't consult any name-based/enumerated lookup). The Donner (input) side
-has no such problem and is still found through ordinary enumeration.
+**This tool does not connect itself to Dexed.** ALSA does not allow an
+external process to create a new subscription into one of Dexed's
+*existing* ports - only Dexed itself, as the owning client, can do that.
+This was confirmed on real hardware: `python-rtmidi`, `alsa-midi`, and even
+raw `aconnect` addressing all fail identically with a permission error when
+trying to connect into Dexed's port from the outside, while manually
+selecting a device in Dexed's own Audio/MIDI Settings works immediately
+because Dexed creates and subscribes its own new port in that case.
+
+So instead, after launching this tool, select **its** port as Dexed's MIDI
+input device, the same way you'd select any other MIDI input:
+
+1. Open Dexed's Audio/MIDI Settings.
+2. In the MIDI input device list, select `donner-cc-router` (this tool's
+   ALSA client/port name) in place of the Donner.
+3. Dexed will now receive the translated/forwarded messages this tool
+   sends.
+
+**Troubleshooting:** this tool's ALSA client is re-created each time it's
+launched. If Dexed was already running when the tool (re)starts, Dexed may
+not notice the new port until you re-open its Audio/MIDI Settings and
+re-select it - if nothing seems to be getting through, that's the first
+thing to check.
 
 To use a different cartridge folder:
 
@@ -110,7 +119,7 @@ voice selection, e.g.:
 ```
 Found 32 cartridge(s) in /home/you/.local/share/DigitalSuburban/Dexed/Cartridges
 Input:  DONNER DMK25Pro / DONNER DMK25Pro MIDI 1
-Output: Dexed / DONNER DMK25Pro MIDI 1
+Output: donner-cc-router / router (select this as Dexed's MIDI input device)
 Routing CC30/CC31 to cartridge/voice selection. Press Ctrl+C to stop.
 Cartridge 3: /home/you/.local/share/DigitalSuburban/Dexed/Cartridges/SynprezFM/SynprezFM_01.syx
 Voice 12 (channel 1)
